@@ -1,0 +1,243 @@
+/* Loto Inteligente — integração opcional com Supabase
+   Mantém o app.js original e acrescenta login/sincronização.
+   Use somente Project URL e Publishable key (nunca service_role/secret).
+*/
+(() => {
+  const $cloud = (s) => document.querySelector(s);
+  const cloudState = { client: null, user: null, ready: false, busy: false };
+
+  const localSaveOriginal = save;
+  const localLoad = (key, fallback) => {
+    try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
+    catch { return fallback; }
+  };
+  const getConfig = () => ({
+    url: localStorage.getItem('li_supabase_url') || '',
+    key: localStorage.getItem('li_supabase_key') || ''
+  });
+  const setCloudMessage = (message, isError = false) => {
+    const el = $cloud('#cloudMessage');
+    if (el) {
+      el.textContent = message;
+      el.style.color = isError ? '#e28d82' : '#72c69a';
+    }
+  };
+  const today = () => new Date().toISOString().slice(0, 10);
+
+  async function connectClient() {
+    const config = getConfig();
+    if (!config.url || !config.key) throw new Error('Informe o Project URL e a Publishable key.');
+    if (!/^https:\/\/.+\.supabase\.co\/?$/.test(config.url)) {
+      throw new Error('O Project URL parece inválido. Copie o endereço completo do Supabase.');
+    }
+    const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
+    cloudState.client = createClient(config.url.replace(/\/$/, ''), config.key);
+    cloudState.ready = true;
+    const { data, error } = await cloudState.client.auth.getSession();
+    if (error) throw error;
+    cloudState.user = data.session?.user || null;
+    return cloudState.client;
+  }
+
+  function normalizeDraw(row) {
+    return {
+      id: row.id, mode: row.modality, no: Number(row.contest_number),
+      date: row.draw_date || '', nums: Array.isArray(row.numbers) ? row.numbers.map(Number) : [],
+      source: row.source || 'Supabase', verified: !!row.verified
+    };
+  }
+  function normalizeGame(row) {
+    return {
+      id: row.id, mode: row.modality, nums: Array.isArray(row.numbers) ? row.numbers.map(Number) : [],
+      cost: Number(row.estimated_cost || 0), date: (row.created_at || '').slice(0, 10)
+    };
+  }
+  function normalizeFinance(row) {
+    const item = {
+      id: row.id, desc: row.description || '', amount: Number(row.amount || 0),
+      date: row.entry_date || (row.created_at || '').slice(0, 10)
+    };
+    return row.entry_type === 'prize' ? { ...item, kind: 'win' } : { ...item, kind: 'spend' };
+  }
+
+  async function syncLocalToCloud() {
+    if (!cloudState.client || !cloudState.user || cloudState.busy) return;
+    cloudState.busy = true;
+    try {
+      const uid = cloudState.user.id;
+      const games = state.games.map(g => ({
+        id: g.id, user_id: uid, modality: g.mode, numbers: g.nums,
+        estimated_cost: Number(g.cost || 0)
+      }));
+      if (games.length) {
+        const { error } = await cloudState.client.from('user_games').upsert(games, { onConflict: 'id' });
+        if (error) throw error;
+      }
+
+      const finance = [
+        ...state.spend.map(x => ({ id: x.id, user_id: uid, entry_type: 'expense',
+          description: x.desc || 'Investimento', amount: Number(x.amount || 0), entry_date: x.date || today() })),
+        ...state.wins.map(x => ({ id: x.id, user_id: uid, entry_type: 'prize',
+          description: x.desc || 'Premiação', amount: Number(x.amount || 0), entry_date: x.date || today() }))
+      ];
+      if (finance.length) {
+        const { error } = await cloudState.client.from('finance_entries').upsert(finance, { onConflict: 'id' });
+        if (error) throw error;
+      }
+      setCloudMessage('Sincronização concluída. Seus jogos e lançamentos estão na nuvem.');
+    } catch (err) {
+      console.error('Falha na sincronização:', err);
+      setCloudMessage('Não foi possível sincronizar: ' + (err.message || 'verifique as permissões RLS.'), true);
+    } finally {
+      cloudState.busy = false;
+    }
+  }
+
+  async function loadCloudData() {
+    if (!cloudState.client || !cloudState.user) return;
+    const uid = cloudState.user.id;
+    const [gamesRes, financeRes, drawsRes] = await Promise.all([
+      cloudState.client.from('user_games').select('*').eq('user_id', uid),
+      cloudState.client.from('finance_entries').select('*').eq('user_id', uid),
+      cloudState.client.from('lottery_draws').select('*')
+    ]);
+    if (gamesRes.error) throw gamesRes.error;
+    if (financeRes.error) throw financeRes.error;
+    if (drawsRes.error) throw drawsRes.error;
+
+    const remoteGames = (gamesRes.data || []).map(normalizeGame);
+    const remoteFinance = (financeRes.data || []).map(normalizeFinance);
+    const remoteDraws = (drawsRes.data || []).map(normalizeDraw);
+
+    const mergeById = (local, remote) => {
+      const map = new Map();
+      [...remote, ...local].forEach(x => map.set(x.id, x));
+      return [...map.values()];
+    };
+    state.games = mergeById(remoteGames, state.games);
+    state.spend = mergeById(remoteFinance.filter(x => x.kind === 'spend'), state.spend);
+    state.wins = mergeById(remoteFinance.filter(x => x.kind === 'win'), state.wins);
+    // A tabela lottery_draws está configurada para leitura autenticada.
+    // Os concursos manuais/importados continuam locais; não tentamos gravar nela.
+    state.draws = mergeById(remoteDraws, state.draws);
+    localSaveOriginal();
+    await syncLocalToCloud();
+    render();
+  }
+
+  // Intercepta os salvamentos existentes sem remover o armazenamento local.
+  save = function () {
+    localSaveOriginal();
+    if (cloudState.user) syncLocalToCloud();
+  };
+
+  const originalPageSettings = pageSettings;
+  pageSettings = function () {
+    const c = getConfig();
+    const signed = cloudState.user
+      ? `<p class="success">Conectado como <b>${cloudState.user.email || 'usuário autenticado'}</b>.</p>
+         <button class="secondary" id="cloudSignOut">Sair da conta</button>`
+      : `<div class="field"><label>E-mail</label><input id="cloudEmail" type="email" autocomplete="email" placeholder="seuemail@exemplo.com"></div>
+         <div class="field"><label>Senha</label><input id="cloudPassword" type="password" autocomplete="current-password" placeholder="Mínimo de 6 caracteres"></div>
+         <div class="actions"><button class="primary" id="cloudSignIn">Entrar</button><button class="secondary" id="cloudSignUp">Criar conta</button></div>`;
+    return `${originalPageSettings()}
+      <div class="section-head"><h2>Conta e sincronização na nuvem</h2></div>
+      <div class="card">
+        <h3>Conectar Supabase</h3>
+        <p class="muted">Use os dados do seu próprio projeto. A Publishable key pode ficar no navegador com RLS habilitada. Nunca use a chave Secret ou service_role aqui.</p>
+        <div class="field"><label>Project URL</label><input id="cloudUrl" type="url" placeholder="https://seuprojeto.supabase.co" value="${c.url.replace(/&/g,'&amp;').replace(/"/g,'&quot;')}"></div>
+        <div class="field"><label>Publishable key</label><input id="cloudKey" type="password" autocomplete="off" placeholder="sb_publishable_..."></div>
+        <button class="secondary" id="cloudSaveConfig">Salvar configuração neste aparelho</button>
+        <div class="divider"></div>
+        <h3>Acesso à sua conta</h3>
+        ${signed}
+        <p id="cloudMessage" class="small" aria-live="polite">Os dados locais continuam salvos neste aparelho.</p>
+      </div>`;
+  };
+
+  const originalBindSettings = bindSettings;
+  bindSettings = function () {
+    originalBindSettings();
+    const url = $cloud('#cloudUrl');
+    const key = $cloud('#cloudKey');
+    const savedKey = localStorage.getItem('li_supabase_key') || '';
+    if (key && savedKey) key.value = savedKey;
+
+    $cloud('#cloudSaveConfig')?.addEventListener('click', async () => {
+      const u = url.value.trim();
+      const k = key.value.trim() || localStorage.getItem('li_supabase_key') || '';
+      if (!u || !k) return setCloudMessage('Preencha o Project URL e a Publishable key.', true);
+      localStorage.setItem('li_supabase_url', u);
+      localStorage.setItem('li_supabase_key', k);
+      try {
+        await connectClient();
+        setCloudMessage('Configuração salva e conexão estabelecida. Agora entre ou crie sua conta.');
+        render();
+      } catch (err) { setCloudMessage(err.message || 'Não foi possível conectar.', true); }
+    });
+
+    $cloud('#cloudSignUp')?.addEventListener('click', async () => {
+      try {
+        if (!cloudState.client) await connectClient();
+        const email = $cloud('#cloudEmail').value.trim();
+        const password = $cloud('#cloudPassword').value;
+        if (!email || password.length < 6) throw new Error('Informe um e-mail válido e uma senha com pelo menos 6 caracteres.');
+        const { data, error } = await cloudState.client.auth.signUp({ email, password });
+        if (error) throw error;
+        cloudState.user = data.user && data.session ? data.user : null;
+        setCloudMessage(data.session
+          ? 'Conta criada e conectada. Carregando seus dados...'
+          : 'Conta criada. Confira seu e-mail para confirmar o cadastro e depois entre.');
+        if (cloudState.user) { await loadCloudData(); }
+        else render();
+      } catch (err) { setCloudMessage(err.message || 'Erro ao criar conta.', true); }
+    });
+
+    $cloud('#cloudSignIn')?.addEventListener('click', async () => {
+      try {
+        if (!cloudState.client) await connectClient();
+        const email = $cloud('#cloudEmail').value.trim();
+        const password = $cloud('#cloudPassword').value;
+        const { data, error } = await cloudState.client.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        cloudState.user = data.user;
+        setCloudMessage('Login realizado. Carregando seus dados...');
+        await loadCloudData();
+      } catch (err) { setCloudMessage(err.message || 'Erro ao entrar.', true); }
+    });
+
+    $cloud('#cloudSignOut')?.addEventListener('click', async () => {
+      try {
+        const { error } = await cloudState.client.auth.signOut();
+        if (error) throw error;
+        cloudState.user = null;
+        setCloudMessage('Você saiu da conta. Os dados deste aparelho continuam salvos.');
+        render();
+      } catch (err) { setCloudMessage(err.message || 'Não foi possível sair.', true); }
+    });
+  };
+
+  async function initializeCloud() {
+    const c = getConfig();
+    if (!c.url || !c.key) return;
+    try {
+      await connectClient();
+      if (cloudState.user) await loadCloudData();
+    } catch (err) {
+      console.warn('Supabase ainda não configurado ou indisponível:', err.message);
+    }
+  }
+
+  // Atualiza o texto de status do cabeçalho e mantém a tela original.
+  const originalRender = render;
+  render = function () {
+    originalRender();
+    const status = document.querySelector('.top-right');
+    if (status) status.innerHTML = cloudState.user
+      ? '<span class="status-dot"></span><span>Sincronização ativa</span>'
+      : '<span class="status-dot"></span><span>Dados locais</span>';
+  };
+
+  render();
+  initializeCloud();
+})();
