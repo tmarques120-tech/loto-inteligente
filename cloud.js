@@ -193,7 +193,13 @@
         const email = $cloud('#cloudEmail').value.trim();
         const password = $cloud('#cloudPassword').value;
         if (!email || password.length < 6) throw new Error('Informe um e-mail válido e uma senha com pelo menos 6 caracteres.');
-        const { data, error } = await cloudState.client.auth.signUp({ email, password });
+        const { data, error } = await cloudState.client.auth.signUp({
+  email,
+  password,
+  options: {
+    emailRedirectTo: window.location.origin + '/'
+  }
+});
         if (error) throw error;
         cloudState.user = data.user && data.session ? data.user : null;
         setCloudMessage(data.session
