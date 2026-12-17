@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101311">
+  <meta name="description" content="Loto Inteligente — análise estatística e matemática de loterias.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="styles.css">
+  <title>Loto Inteligente</title>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand"><div class="brand-mark">LI</div><div><b>LOTO <span>INTELIGENTE</span></b><small>LABORATÓRIO ESTATÍSTICO</small></div></div>
+      <nav id="nav">
+        <button class="nav-item active" data-page="dashboard">⌂ <span>Dashboard</span></button>
+        <button class="nav-item" data-page="history">▤ <span>Histórico</span></button>
+        <button class="nav-item" data-page="analysis">▥ <span>Análise estatística</span></button>
+        <button class="nav-item" data-page="generator">✣ <span>Gerador de combinações</span></button>
+        <button class="nav-item" data-page="closures">▦ <span>Desdobramentos</span></button>
+        <button class="nav-item" data-page="backtest">◷ <span>Backtest</span></button>
+        <button class="nav-item" data-page="checker">✓ <span>Conferência</span></button>
+        <button class="nav-item" data-page="bolao">♧ <span>Simulador de bolões</span></button>
+        <button class="nav-item" data-page="finance">＄ <span>Financeiro</span></button>
+        <button class="nav-item" data-page="settings">⚙ <span>Configurações</span></button>
+      </nav>
+      <div class="sidebar-note">Os sorteios são aleatórios. Estatísticas históricas não preveem resultados futuros.</div>
+    </aside>
+    <main class="main">
+      <header class="topbar"><button id="menuToggle" class="icon-btn" aria-label="Abrir menu">☰</button><div><small>PAINEL DE CONTROLE</small><h1 id="pageTitle">Dashboard</h1></div><div class="top-right"><span class="status-dot"></span><span>Dados locais</span></div></header>
+      <section id="page" class="page"></section>
+      <footer>LOTO INTELIGENTE <span>•</span> Ferramenta estatística e educacional</footer>
+    </main>
+  </div>
+  <script src="app.js"></script>
+  <script>if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(()=>{}));</script>
+</body>
+</html>

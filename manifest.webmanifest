@@ -1,0 +1,16 @@
+{
+  "name": "Loto Inteligente",
+  "short_name": "Loto Inteligente",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0d100e",
+  "theme_color": "#101311",
+  "icons": [
+    {
+      "src": "assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
