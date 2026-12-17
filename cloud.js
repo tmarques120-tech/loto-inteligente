@@ -31,7 +31,18 @@
       throw new Error('O Project URL parece inválido. Copie o endereço completo do Supabase.');
     }
     const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
-    cloudState.client = createClient(config.url.replace(/\/$/, ''), config.key);
+    cloudState.client = createClient(
+  config.url.replace(/\/$/, ''),
+  config.key,
+  {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true,
+      storage: window.localStorage
+    }
+  }
+);
     cloudState.ready = true;
     const { data, error } = await cloudState.client.auth.getSession();
     if (error) throw error;
