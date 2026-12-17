@@ -209,12 +209,9 @@
         if (!cloudState.client) await connectClient();
         const email = $cloud('#cloudEmail').value.trim();
         const password = $cloud('#cloudPassword').value;
-        const { data, error } = await cloudState.client.auth.signUp({
+        const { data, error } = await cloudState.client.auth.signInWithPassword({
   email,
-  password,
-  options: {
-    emailRedirectTo: window.location.origin + '/'
-  }
+  password
 });
         if (error) throw error;
         cloudState.user = data.user;
