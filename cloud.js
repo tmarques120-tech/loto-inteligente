@@ -131,40 +131,41 @@
 }
   async function loadCloudData() {
     if (!cloudState.client || !cloudState.user) return;
-
     const uid = cloudState.user.id;
-
-    const [gamesRes, financeRes, drawsRes, poolsRes] = await Promise.all([
+    const [gamesRes, financeRes, drawsRes] = await Promise.all([
       cloudState.client.from('user_games').select('*').eq('user_id', uid),
       cloudState.client.from('finance_entries').select('*').eq('user_id', uid),
-      cloudState.client.from('lottery_draws').select('*'),
-      cloudState.client.from('pool_simulations').select('*').eq('user_id', uid)
+      cloudState.client.from('lottery_draws').select('*')
     ]);
-
     if (gamesRes.error) throw gamesRes.error;
     if (financeRes.error) throw financeRes.error;
     if (drawsRes.error) throw drawsRes.error;
-    if (poolsRes.error) throw poolsRes.error;
 
     const remoteGames = (gamesRes.data || []).map(normalizeGame);
     const remoteFinance = (financeRes.data || []).map(normalizeFinance);
     const remoteDraws = (drawsRes.data || []).map(normalizeDraw);
-
-    const remotePools = (poolsRes.data || []).map(p => ({
-      id: p.id,
-      total: Number(p.total_amount || 0),
-      shares: Number(p.share_count || 1),
-      prize: Number(p.hypothetical_prize || 0),
-      people: Number(p.people_count || 1),
-      created_at: p.created_at
-    }));
 
     const mergeById = (local, remote) => {
       const map = new Map();
       [...remote, ...local].forEach(x => map.set(x.id, x));
       return [...map.values()];
     };
+    state.games = mergeById(remoteGames, state.games);
+    state.spend = mergeById(remoteFinance.filter(x => x.kind === 'spend'), state.spend);
+    state.wins = mergeById(remoteFinance.filter(x => x.kind === 'win'), state.wins);
+    // A tabela lottery_draws está configurada para leitura autenticada.
+    // Os concursos manuais/importados continuam locais; não tentamos gravar nela.
+    state.draws = mergeById(remoteDraws, state.draws);
+    localSaveOriginal();
+    await syncLocalToCloud();
+    render();
+  }
 
+  // Intercepta os salvamentos existentes sem remover o armazenamento local.
+  save = function () {
+    localSaveOriginal();
+    if (cloudState.user) syncLocalToCloud();
+  };
     state.games = mergeById(remoteGames, state.games);
     state.spend = mergeById(remoteFinance.filter(x => x.kind === 'spend'), state.spend);
     state.wins = mergeById(remoteFinance.filter(x => x.kind === 'win'), state.wins);
