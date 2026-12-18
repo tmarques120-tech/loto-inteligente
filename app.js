@@ -1,5 +1,5 @@
 const $ = s => document.querySelector(s);
-const state = {page:'dashboard', mode:'mega', draws:load('li_draws',[]), games:load('li_games',[]), spend:load('li_spend',[]), wins:load('li_wins',[]), selected:[], lastGenerated:[]};
+const state = {page:'dashboard', mode:'mega', draws:load('li_draws',[]), games:load('li_games',[]), spend:load('li_spend',[]), wins:load('li_wins',[]), pools:load('li_pools',[]), selected:[], lastGenerated:[]};
 function load(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}}
 function save(){
   localStorage.setItem('li_draws',JSON.stringify(state.draws));
