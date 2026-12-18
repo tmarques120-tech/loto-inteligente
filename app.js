@@ -34,8 +34,119 @@ function pageBacktest(){return `${modeTabs()}<div class="notice">O backtest exig
 function bindBacktest(){bindModes();$('#runBacktest').onclick=()=>{const draws=state.draws.filter(d=>d.mode===state.mode),games=state.games.filter(g=>g.mode===state.mode);if(!draws.length||!games.length){$('#backtestResult').innerHTML='<div class="empty">Cadastre concursos e salve jogos para realizar a comparação.</div>';return}const rows=[];games.forEach(g=>draws.forEach(d=>rows.push({hits:g.nums.filter(n=>d.nums.includes(n)).length,draw:d.no})));const dist={};rows.forEach(r=>dist[r.hits]=(dist[r.hits]||0)+1);$('#backtestResult').innerHTML=`<div class="section-head"><h3>Comparações: ${rows.length}</h3></div><div class="table-wrap"><table><thead><tr><th>Acertos</th><th>Comparações</th></tr></thead><tbody>${Object.keys(dist).sort((a,b)=>b-a).map(k=>`<tr><td>${k}</td><td>${dist[k]}</td></tr>`).join('')}</tbody></table></div><p class="small">Teste exploratório: estes jogos não foram necessariamente gerados antes dos concursos comparados. Portanto, não representa um backtest preditivo válido.</p>`}}
 function pageChecker(){return `${modeTabs()}<div class="card"><h3>Conferir jogo manualmente</h3><div class="field"><label>Dezenas do jogo</label><input id="ticketNums" placeholder="Ex.: 01 05 12 18 33 50"></div><div class="field"><label>Concurso cadastrado</label><select id="drawSelect"><option value="">Selecione um concurso</option>${state.draws.filter(d=>d.mode===state.mode).map(d=>`<option value="${d.id}">Concurso ${d.no} — ${d.date||'sem data'}</option>`).join('')}</select></div><button class="primary" id="checkTicket">Conferir</button><div id="checkResult"></div></div><div class="section-head"><h2>Jogos salvos</h2></div>${state.games.filter(g=>g.mode===state.mode).length?`<div class="card">${state.games.filter(g=>g.mode===state.mode).map(g=>`<div style="padding:10px 0;border-bottom:1px solid var(--line)"><div class="small">${g.date} • ${money(g.cost)}</div><div class="balls">${g.nums.map(n=>`<span class="ball">${String(n).padStart(2,'0')}</span>`).join('')}</div></div>`).join('')}</div>`:'<div class="empty">Nenhum jogo salvo.</div>'}`}
 function bindChecker(){bindModes();$('#checkTicket').onclick=()=>{const d=state.draws.find(x=>x.id===$('#drawSelect').value),nums=$('#ticketNums').value.split(/[ ,;]+/).map(Number).filter(Boolean);if(!d||!nums.length){alert('Informe as dezenas e selecione um concurso.');return}const hits=nums.filter(n=>d.nums.includes(n));$('#checkResult').innerHTML=`<div class="notice">Resultado: <b>${hits.length} acerto(s)</b><br>Dezenas acertadas: ${hits.map(n=>String(n).padStart(2,'0')).join(' · ')||'Nenhuma'}.<br>Conferência feita com resultado cadastrado como: ${esc(d.source)}.</div>`}}
-function pageBolao(){return `<div class="card"><h3>Simulador de divisão de cotas</h3><div class="grid two"><div class="field"><label>Valor total do bolão (R$)</label><input id="poolTotal" type="number" min="0" step=".01" placeholder="100"></div><div class="field"><label>Número de cotas</label><input id="poolShares" type="number" min="1" value="10"></div><div class="field"><label>Premiação hipotética (R$)</label><input id="poolPrize" type="number" min="0" step=".01" placeholder="0"></div><div class="field"><label>Participantes</label><input id="poolPeople" type="number" min="1" value="10"></div></div><button class="primary" id="calcPool">Calcular divisão</button><div id="poolResult"></div><p class="small">Simulação matemática de divisão. Não registra nem comercializa bolões oficiais.</p></div>`}
-function bindBolao(){$('#calcPool').onclick=()=>{const total=Number($('#poolTotal').value)||0,shares=Math.max(1,Number($('#poolShares').value)||1),prize=Number($('#poolPrize').value)||0,people=Math.max(1,Number($('#poolPeople').value)||1);$('#poolResult').innerHTML=`<div class="notice">Custo por cota: <b>${money(total/shares)}</b><br>Premiação por cota: <b>${money(prize/shares)}</b><br>Se ${people} participantes tiverem cotas iguais, cada um recebe: <b>${money(prize/people)}</b>.</div>`}}
+function pageBolao(){
+  state.pools = state.pools || [];
+
+  return `
+  <div class="card">
+    <h3>Simulador de divisão de cotas</h3>
+
+    <div class="grid two">
+      <div class="field">
+        <label>Valor total do bolão (R$)</label>
+        <input id="poolTotal" type="number" min="0" step=".01" placeholder="100">
+      </div>
+
+      <div class="field">
+        <label>Número de cotas</label>
+        <input id="poolShares" type="number" min="1" value="10">
+      </div>
+
+      <div class="field">
+        <label>Premiação hipotética (R$)</label>
+        <input id="poolPrize" type="number" min="0" step=".01" placeholder="0">
+      </div>
+
+      <div class="field">
+        <label>Participantes</label>
+        <input id="poolPeople" type="number" min="1" value="10">
+      </div>
+    </div>
+
+    <button class="primary" id="calcPool">Calcular divisão</button>
+
+    <div id="poolResult"></div>
+
+    <button class="primary" id="savePool" disabled>
+      Salvar simulação
+    </button>
+
+    <p class="small">
+      Simulação matemática de divisão. Não registra nem comercializa bolões oficiais.
+    </p>
+  </div>
+
+  <div class="card">
+    <h3>Histórico de simulações</h3>
+    <div id="poolHistory">
+      ${
+        state.pools.length
+        ? [...state.pools].reverse().map(p => `
+          <div class="notice" style="margin-bottom:10px">
+            <b>Simulação</b><br>
+            Valor total: ${money(p.total)}<br>
+            Cotas: ${p.shares}<br>
+            Participantes: ${p.people}<br>
+            Premiação: ${money(p.prize)}<br>
+            Custo por cota: ${money(p.total / p.shares)}<br>
+            Prêmio por participante: ${money(p.prize / p.people)}<br>
+            <small>${p.created_at ? new Date(p.created_at).toLocaleString('pt-BR') : ''}</small>
+          </div>
+        `).join('')
+        : '<p class="muted">Nenhuma simulação salva ainda.</p>'
+      }
+    </div>
+  </div>`;
+}
+
+function bindBolao(){
+  state.pools = state.pools || [];
+
+  let pendingPool = null;
+
+  $('#calcPool').onclick = () => {
+    const total = Number($('#poolTotal').value) || 0;
+    const shares = Number($('#poolShares').value);
+    const prize = Number($('#poolPrize').value) || 0;
+    const people = Number($('#poolPeople').value);
+
+    if (total <= 0 || shares < 1 || people < 1 ||
+        !Number.isInteger(shares) || !Number.isInteger(people)) {
+      alert('Informe valores válidos para o bolão, cotas e participantes.');
+      return;
+    }
+
+    pendingPool = {total, shares, prize, people};
+
+    $('#poolResult').innerHTML = `
+      <div class="notice">
+        Custo por cota: <b>${money(total/shares)}</b><br>
+        Premiação por cota: <b>${money(prize/shares)}</b><br>
+        Participantes: <b>${people}</b><br>
+        Cada participante recebe: <b>${money(prize/people)}</b>.
+      </div>
+    `;
+
+    $('#savePool').disabled = false;
+  };
+
+  $('#savePool').onclick = () => {
+    if (!pendingPool) return;
+
+    const simulation = {
+      id: crypto.randomUUID
+        ? crypto.randomUUID()
+        : 'pool_' + Date.now() + '_' + Math.random().toString(36).slice(2),
+      ...pendingPool,
+      created_at: new Date().toISOString()
+    };
+
+    state.pools.push(simulation);
+
+    save();
+    render();
+  };
+}
 function pageFinance(){const total=state.spend.reduce((a,x)=>a+Number(x.amount),0),wins=state.wins.reduce((a,x)=>a+Number(x.amount),0);return `<div class="grid two"><div class="card"><div class="metric-label">Total investido</div><div class="metric">${money(total)}</div></div><div class="card"><div class="metric-label">Premiações registradas</div><div class="metric">${money(wins)}</div></div></div><div class="grid two" style="margin-top:14px"><div class="card"><h3>Registrar investimento</h3><div class="field"><label>Descrição</label><input id="spendDesc" placeholder="Ex.: concurso Mega-Sena"></div><div class="field"><label>Valor (R$)</label><input id="spendAmount" type="number" min="0" step=".01"></div><button class="primary" id="addSpend">Registrar despesa</button></div><div class="card"><h3>Registrar premiação</h3><div class="field"><label>Descrição</label><input id="winDesc" placeholder="Ex.: prêmio conferido"></div><div class="field"><label>Valor (R$)</label><input id="winAmount" type="number" min="0" step=".01"></div><button class="primary" id="addWin">Registrar recebimento</button></div></div><div class="section-head"><h2>Movimentações</h2></div><div class="card table-wrap"><table><thead><tr><th>Tipo</th><th>Descrição</th><th>Data</th><th>Valor</th></tr></thead><tbody>${[...state.spend.map(x=>({...x,type:'Despesa'})),...state.wins.map(x=>({...x,type:'Premiação'}))].map(x=>`<tr><td>${x.type}</td><td>${esc(x.desc)}</td><td>${x.date}</td><td>${money(x.amount)}</td></tr>`).join('')||'<tr><td colspan="4">Nenhuma movimentação.</td></tr>'}</tbody></table></div>`}
 function bindFinance(){$('#addSpend').onclick=()=>{const amount=Number($('#spendAmount').value);if(!(amount>0)){alert('Informe um valor válido.');return}state.spend.push({id:crypto.randomUUID(),desc:$('#spendDesc').value||'Investimento',amount,date:new Date().toISOString().slice(0,10)});save();render()};$('#addWin').onclick=()=>{const amount=Number($('#winAmount').value);if(!(amount>0)){alert('Informe um valor válido.');return}state.wins.push({id:crypto.randomUUID(),desc:$('#winDesc').value||'Premiação registrada manualmente',amount,date:new Date().toISOString().slice(0,10)});save();render()}}
 function pageSettings(){return `<div class="card"><h3>Configurações e dados</h3><p class="muted">Esta primeira versão salva os dados neste navegador/aparelho. A sincronização em nuvem e o login serão adicionados após configurar o projeto Supabase.</p><div class="actions"><button class="secondary" id="exportData">Exportar backup JSON</button><label class="secondary" style="display:inline-flex;align-items:center;cursor:pointer">Restaurar backup <input id="restoreData" type="file" accept=".json" style="display:none"></label><button class="danger" id="wipeData">Apagar todos os dados locais</button></div><div class="notice">Integração automática com resultados oficiais, autenticação e sincronização em nuvem ainda não estão conectadas nesta versão.</div></div>`}
