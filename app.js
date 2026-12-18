@@ -1,7 +1,13 @@
 const $ = s => document.querySelector(s);
 const state = {page:'dashboard', mode:'mega', draws:load('li_draws',[]), games:load('li_games',[]), spend:load('li_spend',[]), wins:load('li_wins',[]), selected:[], lastGenerated:[]};
 function load(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}}
-function save(){localStorage.setItem('li_draws',JSON.stringify(state.draws));localStorage.setItem('li_games',JSON.stringify(state.games));localStorage.setItem('li_spend',JSON.stringify(state.spend));localStorage.setItem('li_wins',JSON.stringify(state.wins))}
+function save(){
+  localStorage.setItem('li_draws',JSON.stringify(state.draws));
+  localStorage.setItem('li_games',JSON.stringify(state.games));
+  localStorage.setItem('li_spend',JSON.stringify(state.spend));
+  localStorage.setItem('li_wins',JSON.stringify(state.wins));
+  localStorage.setItem('li_pools',JSON.stringify(state.pools || []));
+}
 const cfg={mega:{name:'Mega-Sena',max:60,pick:6,price:6},loto:{name:'Lotofácil',max:25,pick:15,price:3.5}};
 const money=n=>Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
