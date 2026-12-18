@@ -175,21 +175,13 @@
     await syncLocalToCloud();
     render();
 }
-  // Intercepta os salvamentos existentes sem remover o armazenamento local.
-  save = function () {
+
+// Intercepta os salvamentos existentes sem remover o armazenamento local.
+save = function () {
     localSaveOriginal();
     if (cloudState.user) syncLocalToCloud();
-  };
-    state.games = mergeById(remoteGames, state.games);
-    state.spend = mergeById(remoteFinance.filter(x => x.kind === 'spend'), state.spend);
-    state.wins = mergeById(remoteFinance.filter(x => x.kind === 'win'), state.wins);
-    state.draws = mergeById(remoteDraws, state.draws);
-    state.pools = mergeById(remotePools, state.pools || []);
+};
 
-    localSaveOriginal();
-    await syncLocalToCloud();
-    render();
-}
   const originalPageSettings = pageSettings;
   pageSettings = function () {
     const c = getConfig();
