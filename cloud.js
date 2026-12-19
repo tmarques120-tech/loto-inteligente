@@ -120,56 +120,87 @@
       }
     }
   };
- async function syncLocalToCloud() {
+   async function syncLocalToCloud() {
     if (!cloudState.client || !cloudState.user || cloudState.busy) return;
+
     cloudState.busy = true;
 
     try {
       const uid = cloudState.user.id;
+      const deleted = getDeletedRecords();
 
-      const games = state.games.map(g => ({
-        id: g.id, user_id: uid, modality: g.mode, numbers: g.nums,
-        estimated_cost: Number(g.cost || 0)
-      }));
+      const wasDeleted = (type, id) => deleted.some(
+        item => item.record_type === type &&
+                item.record_id === String(id)
+      );
+
+      const games = state.games
+        .filter(g => !wasDeleted('game', g.id))
+        .map(g => ({
+          id: g.id,
+          user_id: uid,
+          modality: g.mode,
+          numbers: g.nums,
+          estimated_cost: Number(g.cost || 0)
+        }));
 
       if (games.length) {
-        const { error } = await cloudState.client.from('user_games').upsert(games, { onConflict: 'id' });
+        const { error } = await cloudState.client
+          .from('user_games')
+          .upsert(games, { onConflict: 'id' });
         if (error) throw error;
       }
 
       const finance = [
-        ...state.spend.map(x => ({
-          id: x.id, user_id: uid, entry_type: 'expense',
-          description: x.desc || 'Investimento',
-          amount: Number(x.amount || 0), entry_date: x.date || today()
-        })),
-        ...state.wins.map(x => ({
-          id: x.id, user_id: uid, entry_type: 'prize',
-          description: x.desc || 'Premiação',
-          amount: Number(x.amount || 0), entry_date: x.date || today()
-        }))
+        ...state.spend
+          .filter(x => !wasDeleted('finance', x.id))
+          .map(x => ({
+            id: x.id,
+            user_id: uid,
+            entry_type: 'expense',
+            description: x.desc || 'Investimento',
+            amount: Number(x.amount || 0),
+            entry_date: x.date || today()
+          })),
+
+        ...state.wins
+          .filter(x => !wasDeleted('finance', x.id))
+          .map(x => ({
+            id: x.id,
+            user_id: uid,
+            entry_type: 'prize',
+            description: x.desc || 'Premiação',
+            amount: Number(x.amount || 0),
+            entry_date: x.date || today()
+          }))
       ];
 
       if (finance.length) {
-        const { error } = await cloudState.client.from('finance_entries').upsert(finance, { onConflict: 'id' });
+        const { error } = await cloudState.client
+          .from('finance_entries')
+          .upsert(finance, { onConflict: 'id' });
         if (error) throw error;
       }
 
-      const pools = (state.pools || []).map(p => ({
-        id: p.id,
-        user_id: uid,
-        total_amount: Number(p.total || 0),
-        share_count: Number(p.shares || 1),
-        hypothetical_prize: Number(p.prize || 0),
-        people_count: Number(p.people || 1)
-      }));
+      const pools = (state.pools || [])
+        .filter(p => !wasDeleted('pool', p.id))
+        .map(p => ({
+          id: p.id,
+          user_id: uid,
+          total_amount: Number(p.total || 0),
+          share_count: Number(p.shares || 1),
+          hypothetical_prize: Number(p.prize || 0),
+          people_count: Number(p.people || 1)
+        }));
 
       if (pools.length) {
-        const { error } = await cloudState.client.from('pool_simulations').upsert(pools, { onConflict: 'id' });
+        const { error } = await cloudState.client
+          .from('pool_simulations')
+          .upsert(pools, { onConflict: 'id' });
         if (error) throw error;
       }
 
-      setCloudMessage('Sincronização concluída. Jogos, lançamentos e bolões estão na nuvem.');
+      setCloudMessage('Sincronização concluída. Dados e exclusões protegidos.');
 
     } catch (err) {
       console.error('Falha na sincronização:', err);
@@ -177,7 +208,7 @@
     } finally {
       cloudState.busy = false;
     }
-}
+  }
   async function loadCloudData() {
     if (!cloudState.client || !cloudState.user) return;
 
