@@ -174,6 +174,76 @@ bindOfficialResults();
     render();
   };
 }
+function bindOfficialResults() {
+  const button = $('#updateResults');
+  if (!button) return;
+
+  button.onclick = async () => {
+    const modalidade = state.mode;
+
+    button.disabled = true;
+    button.textContent = 'Consultando...';
+
+    try {
+      const response = await fetch(
+        `/.netlify/functions/resultados?modalidade=${modalidade}`
+      );
+
+      const data = await response.json();
+
+      if (!response.ok || !data.sucesso) {
+        throw new Error(data.erro || 'Não foi possível consultar os resultados.');
+      }
+
+      const r = data.resultado;
+      const c = cfg[modalidade];
+
+      if (
+        !r ||
+        !r.concurso ||
+        !Array.isArray(r.dezenas) ||
+        r.dezenas.length !== c.pick ||
+        new Set(r.dezenas).size !== c.pick ||
+        r.dezenas.some(n => !Number.isInteger(n) || n < 1 || n > c.max)
+      ) {
+        throw new Error('O resultado recebido não passou na validação.');
+      }
+
+      const jaExiste = state.draws.some(
+        d => d.mode === modalidade && Number(d.no) === Number(r.concurso)
+      );
+
+      if (jaExiste) {
+        alert(`O concurso ${r.concurso} já está cadastrado.`);
+        return;
+      }
+
+      state.draws.push({
+        id: crypto.randomUUID(),
+        mode: modalidade,
+        no: Number(r.concurso),
+        date: r.data,
+        nums: r.dezenas.map(Number).sort((a, b) => a - b),
+        source: 'LOTOQUANT — conferir resultado oficial',
+        verified: false
+      });
+
+      save();
+      render();
+
+      alert(`Concurso ${r.concurso} adicionado ao histórico!`);
+
+    } catch (error) {
+      alert('Erro ao atualizar resultados: ' + error.message);
+    } finally {
+      const currentButton = $('#updateResults');
+      if (currentButton) {
+        currentButton.disabled = false;
+        currentButton.textContent = 'Atualizar resultados';
+      }
+    }
+  };
+}
 window.deleteDraw = async function(id){
   if(!confirm('Deseja ocultar este concurso da sua conta?'))return;
 
