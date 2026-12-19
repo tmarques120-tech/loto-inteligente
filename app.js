@@ -32,7 +32,62 @@ function pageClosures(){const c=cfg[state.mode];return `${modeTabs()}<div class=
 function bindClosures(){bindModes();$('#calculateClosure').onclick=()=>{const c=cfg[state.mode],n=Number($('#closurePick').value),k=c.pick,total=comb(n,k),price=Number($('#unitPrice').value)||0;$('#closureResult').innerHTML=`<b>${total.toLocaleString('pt-BR')} combinações simples</b><br>Custo estimado: <b>${money(total*price)}</b><br>Este cálculo representa cobertura completa de todas as combinações dentro das ${n} dezenas selecionadas.`}}
 function pageBacktest(){return `${modeTabs()}<div class="notice">O backtest exige uma série histórica confiável. Cadastre ou importe concursos na área Histórico. A simulação abaixo compara jogos salvos com concursos cadastrados, sem usar informação futura para escolher dezenas.</div><div class="card"><h3>Executar teste histórico simples</h3><p class="muted">Compara os jogos salvos desta modalidade com os concursos que você cadastrou.</p><button class="primary" id="runBacktest">Executar comparação</button><div id="backtestResult"></div></div>`}
 function bindBacktest(){bindModes();$('#runBacktest').onclick=()=>{const draws=state.draws.filter(d=>d.mode===state.mode),games=state.games.filter(g=>g.mode===state.mode);if(!draws.length||!games.length){$('#backtestResult').innerHTML='<div class="empty">Cadastre concursos e salve jogos para realizar a comparação.</div>';return}const rows=[];games.forEach(g=>draws.forEach(d=>rows.push({hits:g.nums.filter(n=>d.nums.includes(n)).length,draw:d.no})));const dist={};rows.forEach(r=>dist[r.hits]=(dist[r.hits]||0)+1);$('#backtestResult').innerHTML=`<div class="section-head"><h3>Comparações: ${rows.length}</h3></div><div class="table-wrap"><table><thead><tr><th>Acertos</th><th>Comparações</th></tr></thead><tbody>${Object.keys(dist).sort((a,b)=>b-a).map(k=>`<tr><td>${k}</td><td>${dist[k]}</td></tr>`).join('')}</tbody></table></div><p class="small">Teste exploratório: estes jogos não foram necessariamente gerados antes dos concursos comparados. Portanto, não representa um backtest preditivo válido.</p>`}}
-function pageChecker(){return `${modeTabs()}<div class="card"><h3>Conferir jogo manualmente</h3><div class="field"><label>Dezenas do jogo</label><input id="ticketNums" placeholder="Ex.: 01 05 12 18 33 50"></div><div class="field"><label>Concurso cadastrado</label><select id="drawSelect"><option value="">Selecione um concurso</option>${state.draws.filter(d=>d.mode===state.mode).map(d=>`<option value="${d.id}">Concurso ${d.no} — ${d.date||'sem data'}</option>`).join('')}</select></div><button class="primary" id="checkTicket">Conferir</button><div id="checkResult"></div></div><div class="section-head"><h2>Jogos salvos</h2></div>${state.games.filter(g=>g.mode===state.mode).length?`<div class="card">${state.games.filter(g=>g.mode===state.mode).map(g=>`<div style="padding:10px 0;border-bottom:1px solid var(--line)"><div class="small">${g.date} • ${money(g.cost)}</div><div class="balls">${g.nums.map(n=>`<span class="ball">${String(n).padStart(2,'0')}</span>`).join('')}</div></div>`).join('')}</div>`:'<div class="empty">Nenhum jogo salvo.</div>'}`}
+function pageChecker(){
+  return `${modeTabs()}
+  <div class="card">
+    <h3>Conferir jogo manualmente</h3>
+    <div class="field">
+      <label>Dezenas do jogo</label>
+      <input id="ticketNums" placeholder="Ex.: 01 05 12 18 33 50">
+    </div>
+    <div class="field">
+      <label>Concurso cadastrado</label>
+      <select id="drawSelect">
+        <option value="">Selecione um concurso</option>
+        ${state.draws.filter(d=>d.mode===state.mode).map(d=>`
+          <option value="${d.id}">Concurso ${d.no} — ${d.date||'sem data'}</option>
+        `).join('')}
+      </select>
+    </div>
+    <button class="primary" id="checkTicket">Conferir</button>
+    <div id="checkResult"></div>
+  </div>
+
+  <div class="section-head"><h2>Jogos salvos</h2></div>
+
+  ${state.games.filter(g=>g.mode===state.mode).length
+    ? `<div class="card">
+      ${state.games.filter(g=>g.mode===state.mode).map(g=>`
+        <div style="padding:10px 0;border-bottom:1px solid var(--line)">
+          <div class="small">${g.date} • ${money(g.cost)}</div>
+          <div class="balls">
+            ${g.nums.map(n=>`<span class="ball">${String(n).padStart(2,'0')}</span>`).join('')}
+          </div>
+          <button class="secondary" onclick="deleteGame('${g.id}')">
+            Excluir jogo
+          </button>
+        </div>
+      `).join('')}
+    </div>`
+    : '<div class="empty">Nenhum jogo salvo.</div>'
+  }`;
+}
+window.deleteGame = async function(id) {
+  if (!confirm('Deseja realmente excluir este jogo?')) return;
+
+  try {
+    await window.deleteSyncedRecord('game', id);
+
+    state.games = state.games.filter(g => g.id !== id);
+
+    save();
+    render();
+
+    alert('Jogo excluído com sucesso.');
+  } catch (err) {
+    alert('Não foi possível registrar a exclusão: ' + err.message);
+  }
+};
 function bindChecker(){bindModes();$('#checkTicket').onclick=()=>{const d=state.draws.find(x=>x.id===$('#drawSelect').value),nums=$('#ticketNums').value.split(/[ ,;]+/).map(Number).filter(Boolean);if(!d||!nums.length){alert('Informe as dezenas e selecione um concurso.');return}const hits=nums.filter(n=>d.nums.includes(n));$('#checkResult').innerHTML=`<div class="notice">Resultado: <b>${hits.length} acerto(s)</b><br>Dezenas acertadas: ${hits.map(n=>String(n).padStart(2,'0')).join(' · ')||'Nenhuma'}.<br>Conferência feita com resultado cadastrado como: ${esc(d.source)}.</div>`}}
 function pageBolao(){
   state.pools = state.pools || [];
