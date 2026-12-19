@@ -202,7 +202,105 @@ function bindBolao(){
     render();
   };
 }
-function pageFinance(){const total=state.spend.reduce((a,x)=>a+Number(x.amount),0),wins=state.wins.reduce((a,x)=>a+Number(x.amount),0);return `<div class="grid two"><div class="card"><div class="metric-label">Total investido</div><div class="metric">${money(total)}</div></div><div class="card"><div class="metric-label">Premiações registradas</div><div class="metric">${money(wins)}</div></div></div><div class="grid two" style="margin-top:14px"><div class="card"><h3>Registrar investimento</h3><div class="field"><label>Descrição</label><input id="spendDesc" placeholder="Ex.: concurso Mega-Sena"></div><div class="field"><label>Valor (R$)</label><input id="spendAmount" type="number" min="0" step=".01"></div><button class="primary" id="addSpend">Registrar despesa</button></div><div class="card"><h3>Registrar premiação</h3><div class="field"><label>Descrição</label><input id="winDesc" placeholder="Ex.: prêmio conferido"></div><div class="field"><label>Valor (R$)</label><input id="winAmount" type="number" min="0" step=".01"></div><button class="primary" id="addWin">Registrar recebimento</button></div></div><div class="section-head"><h2>Movimentações</h2></div><div class="card table-wrap"><table><thead><tr><th>Tipo</th><th>Descrição</th><th>Data</th><th>Valor</th></tr></thead><tbody>${[...state.spend.map(x=>({...x,type:'Despesa'})),...state.wins.map(x=>({...x,type:'Premiação'}))].map(x=>`<tr><td>${x.type}</td><td>${esc(x.desc)}</td><td>${x.date}</td><td>${money(x.amount)}</td></tr>`).join('')||'<tr><td colspan="4">Nenhuma movimentação.</td></tr>'}</tbody></table></div>`}
+function pageFinance(){
+  const total=state.spend.reduce((a,x)=>a+Number(x.amount),0);
+  const wins=state.wins.reduce((a,x)=>a+Number(x.amount),0);
+
+  const transactions = [
+    ...state.spend.map(x=>({...x,type:'Despesa'})),
+    ...state.wins.map(x=>({...x,type:'Premiação'}))
+  ];
+
+  return `
+  <div class="grid two">
+    <div class="card">
+      <div class="metric-label">Total investido</div>
+      <div class="metric">${money(total)}</div>
+    </div>
+    <div class="card">
+      <div class="metric-label">Premiações registradas</div>
+      <div class="metric">${money(wins)}</div>
+    </div>
+  </div>
+
+  <div class="grid two" style="margin-top:14px">
+    <div class="card">
+      <h3>Registrar investimento</h3>
+      <div class="field">
+        <label>Descrição</label>
+        <input id="spendDesc" placeholder="Ex.: concurso Mega-Sena">
+      </div>
+      <div class="field">
+        <label>Valor (R$)</label>
+        <input id="spendAmount" type="number" min="0" step=".01">
+      </div>
+      <button class="primary" id="addSpend">Registrar despesa</button>
+    </div>
+
+    <div class="card">
+      <h3>Registrar premiação</h3>
+      <div class="field">
+        <label>Descrição</label>
+        <input id="winDesc" placeholder="Ex.: prêmio conferido">
+      </div>
+      <div class="field">
+        <label>Valor (R$)</label>
+        <input id="winAmount" type="number" min="0" step=".01">
+      </div>
+      <button class="primary" id="addWin">Registrar recebimento</button>
+    </div>
+  </div>
+
+  <div class="section-head">
+    <h2>Movimentações</h2>
+  </div>
+
+  <div class="card table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Tipo</th>
+          <th>Descrição</th>
+          <th>Data</th>
+          <th>Valor</th>
+          <th>Ação</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${transactions.map(x=>`
+          <tr>
+            <td>${x.type}</td>
+            <td>${esc(x.desc)}</td>
+            <td>${x.date}</td>
+            <td>${money(x.amount)}</td>
+            <td>
+              <button class="secondary" onclick="deleteFinance('${x.id}')">
+                Excluir
+              </button>
+            </td>
+          </tr>
+        `).join('') || '<tr><td colspan="5">Nenhuma movimentação.</td></tr>'}
+      </tbody>
+    </table>
+  </div>`;
+}
+window.deleteFinance = async function(id) {
+  if (!confirm('Deseja realmente excluir esta movimentação?')) return;
+
+  try {
+    await window.deleteSyncedRecord('finance', id);
+
+    state.spend = state.spend.filter(x => x.id !== id);
+    state.wins = state.wins.filter(x => x.id !== id);
+
+    save();
+    render();
+
+    alert('Movimentação excluída com sucesso.');
+  } catch (err) {
+    alert('Não foi possível registrar a exclusão: ' + err.message);
+  }
+};
 function bindFinance(){$('#addSpend').onclick=()=>{const amount=Number($('#spendAmount').value);if(!(amount>0)){alert('Informe um valor válido.');return}state.spend.push({id:crypto.randomUUID(),desc:$('#spendDesc').value||'Investimento',amount,date:new Date().toISOString().slice(0,10)});save();render()};$('#addWin').onclick=()=>{const amount=Number($('#winAmount').value);if(!(amount>0)){alert('Informe um valor válido.');return}state.wins.push({id:crypto.randomUUID(),desc:$('#winDesc').value||'Premiação registrada manualmente',amount,date:new Date().toISOString().slice(0,10)});save();render()}}
 function pageSettings(){return `<div class="card"><h3>Configurações e dados</h3><p class="muted">Esta primeira versão salva os dados neste navegador/aparelho. A sincronização em nuvem e o login serão adicionados após configurar o projeto Supabase.</p><div class="actions"><button class="secondary" id="exportData">Exportar backup JSON</button><label class="secondary" style="display:inline-flex;align-items:center;cursor:pointer">Restaurar backup <input id="restoreData" type="file" accept=".json" style="display:none"></label><button class="danger" id="wipeData">Apagar todos os dados locais</button></div><div class="notice">Integração automática com resultados oficiais, autenticação e sincronização em nuvem ainda não estão conectadas nesta versão.</div></div>`}
 function bindSettings(){$('#exportData').onclick=()=>{const blob=new Blob([JSON.stringify({draws:state.draws,games:state.games,spend:state.spend,wins:state.wins},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='loto-inteligente-backup.json';a.click();URL.revokeObjectURL(a.href)};$('#restoreData').onchange=async e=>{try{const x=JSON.parse(await e.target.files[0].text());state.draws=x.draws||[];state.games=x.games||[];state.spend=x.spend||[];state.wins=x.wins||[];save();render();alert('Backup restaurado.')}catch{alert('Arquivo de backup inválido.')}};$('#wipeData').onclick=()=>{if(confirm('Apagar permanentemente todos os dados locais deste navegador?')){state.draws=[];state.games=[];state.spend=[];state.wins=[];state.lastGenerated=[];save();render()}}}
