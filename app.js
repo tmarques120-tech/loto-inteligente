@@ -17,7 +17,63 @@ $('#menuToggle').onclick=()=>$('.sidebar').classList.toggle('open');
 function modeTabs(){return `<div class="tabs"><button data-mode="mega" class="${state.mode==='mega'?'active':''}">Mega-Sena</button><button data-mode="loto" class="${state.mode==='loto'?'active':''}">Lotofácil</button></div>`}
 function bindModes(){document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{state.mode=b.dataset.mode;state.selected=[];render()})}
 function pageDashboard(){const spent=state.spend.reduce((a,x)=>a+Number(x.amount),0),wins=state.wins.reduce((a,x)=>a+Number(x.amount),0);return `<div class="hero"><div class="eyebrow">CENTRAL DE ANÁLISE ESTATÍSTICA</div><h2>Matemática, histórico e transparência.</h2><p>Organize resultados, explore frequências históricas, teste combinações e acompanhe seus registros. O sistema não prevê sorteios: cada concurso é independente.</p><div class="actions"><button class="primary" onclick="setPage('history')">Cadastrar resultado</button><button class="secondary" onclick="setPage('generator')">Abrir gerador</button></div></div><div class="grid"><div class="card"><div class="metric-label">Concursos cadastrados</div><div class="metric">${state.draws.length}</div><div class="muted">Dados inseridos/importados por você</div></div><div class="card"><div class="metric-label">Jogos salvos</div><div class="metric">${state.games.length}</div><div class="muted">Combinações registradas</div></div><div class="card"><div class="metric-label">Investimentos registrados</div><div class="metric">${money(spent)}</div><div class="muted">Lançamentos locais</div></div><div class="card"><div class="metric-label">Premiações registradas</div><div class="metric">${money(wins)}</div><div class="muted">Lançamentos manuais</div></div></div><div class="section-head"><h2>Modalidades</h2></div><div class="grid two"><div class="card"><div class="eyebrow">01 — 60</div><h3>Mega-Sena</h3><div class="muted">6 dezenas sorteadas entre 60.</div><div class="metric">50.063.860</div><div class="small">Combinações simples possíveis</div><div class="actions"><button class="secondary" onclick="state.mode='mega';setPage('analysis')">Analisar Mega-Sena</button></div></div><div class="card"><div class="eyebrow">01 — 25</div><h3>Lotofácil</h3><div class="muted">15 dezenas sorteadas entre 25.</div><div class="metric">3.268.760</div><div class="small">Combinações simples possíveis</div><div class="actions"><button class="secondary" onclick="state.mode='loto';setPage('analysis')">Analisar Lotofácil</button></div></div></div><div class="notice">Aposta simples: probabilidades teóricas de 1 em 50.063.860 na Mega-Sena e 1 em 3.268.760 na Lotofácil. Confirme preços e regras vigentes nos canais oficiais da Caixa.</div>`}
-function pageHistory(){return `${modeTabs()}<div class="grid two"><div class="card"><h3>Cadastrar concurso manualmente</h3><div class="field"><label>Número do concurso</label><input id="drawNo" type="number" min="1" placeholder="Ex.: 2900"></div><div class="field"><label>Data do sorteio</label><input id="drawDate" type="date"></div><div class="field"><label>Dezenas sorteadas (separadas por espaço ou vírgula)</label><input id="drawNums" placeholder="${Array.from({length:cfg[state.mode].pick},(_,i)=>String(i+1).padStart(2,'0')).join(' ')}"></div><button class="primary" id="addDraw">Salvar concurso</button><p class="small">O resultado será identificado como cadastro manual, não como verificado pela Caixa.</p></div><div class="card"><h3>Importar CSV</h3><p class="muted">Formato: modalidade, concurso, data, dezenas. Use uma linha por concurso; dezenas separadas por espaço.</p><input id="csvFile" type="file" accept=".csv,text/csv"><div class="actions"><button class="secondary" id="importCsv">Importar arquivo</button></div><div class="notice">Nenhum resultado é baixado automaticamente nesta versão inicial. A integração oficial será configurada na próxima fase técnica.</div></div></div><div class="section-head"><h2>Histórico ${cfg[state.mode].name}</h2><button class="secondary" id="clearHistory">Limpar modalidade</button></div>${drawTable()}`}
+function pageHistory() {
+  return `
+    ${modeTabs()}
+
+    <div class="grid two">
+      <div class="card">
+        <h3>Cadastrar concurso manualmente</h3>
+
+        <div class="field">
+          <label>Número do concurso</label>
+          <input id="drawNo" type="number" min="1" placeholder="Ex.: 2900">
+        </div>
+
+        <div class="field">
+          <label>Data do sorteio</label>
+          <input id="drawDate" type="date">
+        </div>
+
+        <div class="field">
+          <label>Dezenas sorteadas (separadas por espaço ou vírgula)</label>
+          <input id="drawNums" placeholder="${Array.from({length:cfg[state.mode].pick},(_,i)=>String(i+1).padStart(2,'0')).join(' ')}">
+        </div>
+
+        <button class="primary" id="addDraw">Salvar concurso</button>
+
+        <p class="small">O resultado será identificado como cadastro manual, não como verificado pela Caixa.</p>
+      </div>
+
+      <div class="card">
+        <h3>Importar CSV</h3>
+        <p class="muted">Formato: modalidade, concurso, data, dezenas. Use uma linha por concurso; dezenas separadas por espaço.</p>
+
+        <input id="csvFile" type="file" accept=".csv,text/csv">
+
+        <div class="actions">
+          <button class="secondary" id="importCsv">Importar arquivo</button>
+        </div>
+
+        <div class="notice">
+          Resultados consultados pela LOTOQUANT.
+          <a href="https://lotoquant.com.br/desenvolvedores" target="_blank" rel="noopener">Conheça a fonte dos dados.</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="section-head">
+      <h2>Histórico ${cfg[state.mode].name}</h2>
+
+      <div class="actions">
+        <button class="primary" id="updateResults">Atualizar resultados</button>
+        <button class="secondary" id="clearHistory">Limpar modalidade</button>
+      </div>
+    </div>
+
+    ${drawTable()}
+  `;
+}
 function drawTable(){const rows=state.draws.filter(d=>d.mode===state.mode).sort((a,b)=>b.no-a.no);return rows.length?`<div class="card table-wrap"><table><thead><tr><th>Concurso</th><th>Data</th><th>Dezenas</th><th>Origem</th><th></th></tr></thead><tbody>${rows.map(d=>`<tr><td>${d.no}</td><td>${esc(d.date||'—')}</td><td>${d.nums.map(n=>String(n).padStart(2,'0')).join(' · ')}</td><td>${esc(d.source)}</td><td><button class="danger" onclick="deleteDraw('${d.id}')">Excluir</button></td></tr>`).join('')}</tbody></table></div>`:`<div class="empty">Nenhum concurso cadastrado para esta modalidade. Importe um CSV ou cadastre um resultado.</div>`}
 function bindHistory(){
   bindModes();
