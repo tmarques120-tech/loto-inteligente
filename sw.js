@@ -1,4 +1,4 @@
-const CACHE = 'loto-inteligente-v2';
+const CACHE = 'loto-inteligente-v3';
 
 const ASSETS = [
   './',
