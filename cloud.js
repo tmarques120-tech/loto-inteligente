@@ -243,12 +243,14 @@
       gamesRes,
       financeRes,
       drawsRes,
+      userDrawsRes,
       poolsRes,
       deletedRes
     ] = await Promise.all([
       cloudState.client.from('user_games').select('*').eq('user_id', uid),
       cloudState.client.from('finance_entries').select('*').eq('user_id', uid),
       cloudState.client.from('lottery_draws').select('*'),
+      cloudState.client.from('user_draws').select('*').eq('user_id', uid),
       cloudState.client.from('pool_simulations').select('*').eq('user_id', uid),
       cloudState.client.from('user_deleted_records').select('*').eq('user_id', uid)
     ]);
@@ -256,6 +258,7 @@
     if (gamesRes.error) throw gamesRes.error;
     if (financeRes.error) throw financeRes.error;
     if (drawsRes.error) throw drawsRes.error;
+    if (userDrawsRes.error) throw userDrawsRes.error;
     if (poolsRes.error) throw poolsRes.error;
     if (deletedRes.error) throw deletedRes.error;
 
@@ -277,7 +280,8 @@
     const deleted = [...deletedMap.values()];
     saveDeletedRecords(deleted);
 
-    const wasDeleted = (type, id) => deletedMap.has(type + ':' + String(id));
+    const wasDeleted = (type, id) =>
+      deletedMap.has(type + ':' + String(id));
 
     const remoteGames = (gamesRes.data || [])
       .map(normalizeGame)
@@ -287,9 +291,20 @@
       .map(normalizeFinance)
       .filter(x => !wasDeleted('finance', x.id));
 
-    const remoteDraws = (drawsRes.data || [])
-      .map(normalizeDraw)
-      .filter(x => !wasDeleted('draw', x.id));
+    const userDraws = (userDrawsRes.data || []).map(row => ({
+      id: row.id,
+      mode: row.modality,
+      no: Number(row.contest_number),
+      date: row.draw_date || '',
+      nums: Array.isArray(row.numbers) ? row.numbers.map(Number) : [],
+      source: row.source || 'Supabase',
+      verified: !!row.verified
+    }));
+
+    const remoteDraws = [
+      ...(drawsRes.data || []).map(normalizeDraw),
+      ...userDraws
+    ].filter(x => !wasDeleted('draw', x.id));
 
     const remotePools = (poolsRes.data || [])
       .map(p => ({
@@ -336,7 +351,7 @@
     localSaveOriginal();
     await syncLocalToCloud();
     render();
-  }
+}
 // Intercepta os salvamentos existentes sem remover o armazenamento local.
 save = function () {
     localSaveOriginal();
