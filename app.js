@@ -118,7 +118,22 @@ function bindHistory(){
     render();
   };
 }
-window.deleteDraw=id=>{state.draws=state.draws.filter(d=>d.id!==id);save();render()};
+window.deleteDraw = async function(id){
+  if(!confirm('Deseja ocultar este concurso da sua conta?'))return;
+
+  try{
+    await window.deleteSyncedRecord('draw',id);
+
+    state.draws=state.draws.filter(d=>d.id!==id);
+
+    save();
+    render();
+
+    alert('Concurso excluído da sua conta.');
+  }catch(err){
+    alert('Não foi possível sincronizar a exclusão: '+err.message);
+  }
+};
 function stats(){const c=cfg[state.mode],draws=state.draws.filter(d=>d.mode===state.mode),freq=Array(c.max).fill(0),last=Array(c.max).fill(null);draws.forEach((d,i)=>d.nums.forEach(n=>{freq[n-1]++;last[n-1]=Math.max(last[n-1]??0,d.no)}));const maxNo=Math.max(0,...draws.map(d=>d.no));return {draws,freq,last,delay:last.map(x=>x===null?null:maxNo-x)}}
 function pageAnalysis(){const s=stats(),c=cfg[state.mode],rank=Array.from({length:c.max},(_,i)=>({n:i+1,f:s.freq[i],d:s.delay[i]})).sort((a,b)=>b.f-a.f);return `${modeTabs()}<div class="notice">A frequência e o atraso descrevem somente o histórico cadastrado. Não alteram a probabilidade de uma dezena em um sorteio futuro.</div><div class="grid"><div class="card"><div class="metric-label">Concursos analisados</div><div class="metric">${s.draws.length}</div></div><div class="card"><div class="metric-label">Dezenas possíveis</div><div class="metric">${c.max}</div></div><div class="card"><div class="metric-label">Mais frequente</div><div class="metric">${rank[0].n.toString().padStart(2,'0')}</div><div class="small">${rank[0].f} aparições</div></div><div class="card"><div class="metric-label">Menos frequente</div><div class="metric">${rank.slice().sort((a,b)=>a.f-b.f)[0].n.toString().padStart(2,'0')}</div><div class="small">${rank.slice().sort((a,b)=>a.f-b.f)[0].f} aparições</div></div></div><div class="section-head"><h2>Frequência por dezena</h2></div><div class="card"><div class="table-wrap"><table><thead><tr><th>Dezena</th><th>Frequência</th><th>Atraso em concursos cadastrados</th></tr></thead><tbody>${rank.map(x=>`<tr><td>${String(x.n).padStart(2,'0')}</td><td>${x.f}</td><td>${x.d===null?'Sem dado':x.d}</td></tr>`).join('')}</tbody></table></div></div>`}
 function bindAnalysis(){bindModes()}
