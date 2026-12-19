@@ -77,7 +77,7 @@ function pageHistory() {
 function drawTable(){const rows=state.draws.filter(d=>d.mode===state.mode).sort((a,b)=>b.no-a.no);return rows.length?`<div class="card table-wrap"><table><thead><tr><th>Concurso</th><th>Data</th><th>Dezenas</th><th>Origem</th><th></th></tr></thead><tbody>${rows.map(d=>`<tr><td>${d.no}</td><td>${esc(d.date||'—')}</td><td>${d.nums.map(n=>String(n).padStart(2,'0')).join(' · ')}</td><td>${esc(d.source)}</td><td><button class="danger" onclick="deleteDraw('${d.id}')">Excluir</button></td></tr>`).join('')}</tbody></table></div>`:`<div class="empty">Nenhum concurso cadastrado para esta modalidade. Importe um CSV ou cadastre um resultado.</div>`}
 function bindHistory(){
   bindModes();
-
+bindOfficialResults();
   $('#addDraw').onclick=()=>{
     const c=cfg[state.mode],
     no=Number($('#drawNo').value),
