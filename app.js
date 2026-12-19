@@ -133,6 +133,7 @@ function pageBolao(){
 
   <div class="card">
     <h3>Histórico de simulações</h3>
+
     <div id="poolHistory">
       ${
         state.pools.length
@@ -146,6 +147,10 @@ function pageBolao(){
             Custo por cota: ${money(p.total / p.shares)}<br>
             Prêmio por participante: ${money(p.prize / p.people)}<br>
             <small>${p.created_at ? new Date(p.created_at).toLocaleString('pt-BR') : ''}</small>
+            <br><br>
+            <button class="secondary" onclick="deletePool('${p.id}')">
+              Excluir simulação
+            </button>
           </div>
         `).join('')
         : '<p class="muted">Nenhuma simulação salva ainda.</p>'
@@ -153,7 +158,22 @@ function pageBolao(){
     </div>
   </div>`;
 }
+window.deletePool = async function(id) {
+  if (!confirm('Deseja realmente excluir esta simulação?')) return;
 
+  try {
+    await window.deleteSyncedRecord('pool', id);
+
+    state.pools = state.pools.filter(p => p.id !== id);
+
+    save();
+    render();
+
+    alert('Simulação excluída com sucesso.');
+  } catch (err) {
+    alert('Não foi possível registrar a exclusão: ' + err.message);
+  }
+};
 function bindBolao(){
   state.pools = state.pools || [];
 
