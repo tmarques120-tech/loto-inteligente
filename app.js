@@ -19,7 +19,105 @@ function bindModes(){document.querySelectorAll('[data-mode]').forEach(b=>b.oncli
 function pageDashboard(){const spent=state.spend.reduce((a,x)=>a+Number(x.amount),0),wins=state.wins.reduce((a,x)=>a+Number(x.amount),0);return `<div class="hero"><div class="eyebrow">CENTRAL DE ANÁLISE ESTATÍSTICA</div><h2>Matemática, histórico e transparência.</h2><p>Organize resultados, explore frequências históricas, teste combinações e acompanhe seus registros. O sistema não prevê sorteios: cada concurso é independente.</p><div class="actions"><button class="primary" onclick="setPage('history')">Cadastrar resultado</button><button class="secondary" onclick="setPage('generator')">Abrir gerador</button></div></div><div class="grid"><div class="card"><div class="metric-label">Concursos cadastrados</div><div class="metric">${state.draws.length}</div><div class="muted">Dados inseridos/importados por você</div></div><div class="card"><div class="metric-label">Jogos salvos</div><div class="metric">${state.games.length}</div><div class="muted">Combinações registradas</div></div><div class="card"><div class="metric-label">Investimentos registrados</div><div class="metric">${money(spent)}</div><div class="muted">Lançamentos locais</div></div><div class="card"><div class="metric-label">Premiações registradas</div><div class="metric">${money(wins)}</div><div class="muted">Lançamentos manuais</div></div></div><div class="section-head"><h2>Modalidades</h2></div><div class="grid two"><div class="card"><div class="eyebrow">01 — 60</div><h3>Mega-Sena</h3><div class="muted">6 dezenas sorteadas entre 60.</div><div class="metric">50.063.860</div><div class="small">Combinações simples possíveis</div><div class="actions"><button class="secondary" onclick="state.mode='mega';setPage('analysis')">Analisar Mega-Sena</button></div></div><div class="card"><div class="eyebrow">01 — 25</div><h3>Lotofácil</h3><div class="muted">15 dezenas sorteadas entre 25.</div><div class="metric">3.268.760</div><div class="small">Combinações simples possíveis</div><div class="actions"><button class="secondary" onclick="state.mode='loto';setPage('analysis')">Analisar Lotofácil</button></div></div></div><div class="notice">Aposta simples: probabilidades teóricas de 1 em 50.063.860 na Mega-Sena e 1 em 3.268.760 na Lotofácil. Confirme preços e regras vigentes nos canais oficiais da Caixa.</div>`}
 function pageHistory(){return `${modeTabs()}<div class="grid two"><div class="card"><h3>Cadastrar concurso manualmente</h3><div class="field"><label>Número do concurso</label><input id="drawNo" type="number" min="1" placeholder="Ex.: 2900"></div><div class="field"><label>Data do sorteio</label><input id="drawDate" type="date"></div><div class="field"><label>Dezenas sorteadas (separadas por espaço ou vírgula)</label><input id="drawNums" placeholder="${Array.from({length:cfg[state.mode].pick},(_,i)=>String(i+1).padStart(2,'0')).join(' ')}"></div><button class="primary" id="addDraw">Salvar concurso</button><p class="small">O resultado será identificado como cadastro manual, não como verificado pela Caixa.</p></div><div class="card"><h3>Importar CSV</h3><p class="muted">Formato: modalidade, concurso, data, dezenas. Use uma linha por concurso; dezenas separadas por espaço.</p><input id="csvFile" type="file" accept=".csv,text/csv"><div class="actions"><button class="secondary" id="importCsv">Importar arquivo</button></div><div class="notice">Nenhum resultado é baixado automaticamente nesta versão inicial. A integração oficial será configurada na próxima fase técnica.</div></div></div><div class="section-head"><h2>Histórico ${cfg[state.mode].name}</h2><button class="secondary" id="clearHistory">Limpar modalidade</button></div>${drawTable()}`}
 function drawTable(){const rows=state.draws.filter(d=>d.mode===state.mode).sort((a,b)=>b.no-a.no);return rows.length?`<div class="card table-wrap"><table><thead><tr><th>Concurso</th><th>Data</th><th>Dezenas</th><th>Origem</th><th></th></tr></thead><tbody>${rows.map(d=>`<tr><td>${d.no}</td><td>${esc(d.date||'—')}</td><td>${d.nums.map(n=>String(n).padStart(2,'0')).join(' · ')}</td><td>${esc(d.source)}</td><td><button class="danger" onclick="deleteDraw('${d.id}')">Excluir</button></td></tr>`).join('')}</tbody></table></div>`:`<div class="empty">Nenhum concurso cadastrado para esta modalidade. Importe um CSV ou cadastre um resultado.</div>`}
-function bindHistory(){bindModes();$('#addDraw').onclick=()=>{const c=cfg[state.mode],no=Number($('#drawNo').value),nums=$('#drawNums').value.split(/[ ,;]+/).map(Number).filter(Boolean),date=$('#drawDate').value;if(!no||nums.length!==c.pick||new Set(nums).size!==c.pick||nums.some(n=>n<1||n>c.max)){alert(`Informe concurso e exatamente ${c.pick} dezenas únicas entre 1 e ${c.max}.`);return}if(state.draws.some(d=>d.mode===state.mode&&d.no===no)){alert('Este concurso já está cadastrado.');return}state.draws.push({id:crypto.randomUUID(),mode:state.mode,no,date,nums:nums.sort((a,b)=>a-b),source:'Manual — não verificado'});save();render()};$('#clearHistory').onclick=()=>{if(confirm('Excluir todos os concursos desta modalidade?')){state.draws=state.draws.filter(d=>d.mode!==state.mode);save();render()}};$('#importCsv').onclick=async()=>{const f=$('#csvFile').files[0];if(!f){alert('Escolha um CSV.');return}const lines=(await f.text()).split(/\r?\n/).filter(Boolean);let count=0;for(const line of lines){const p=line.split(',');if(p.length<4)continue;const mode=p[0].trim().toLowerCase().includes('loto')?'loto':'mega';const no=Number(p[1]),date=p[2].trim(),nums=p.slice(3).join(',').split(/[ ;|]+/).map(Number).filter(Boolean),c=cfg[mode];if(no&&nums.length===c.pick&&new Set(nums).size===c.pick&&nums.every(n=>n>=1&&n<=c.max)&&!state.draws.some(d=>d.mode===mode&&d.no===no)){state.draws.push({id:crypto.randomUUID(),mode,no,date,nums:nums.sort((a,b)=>a-b),source:'CSV — não verificado'});count++}}save();alert(`${count} concurso(s) importado(s).`);render()}}
+function bindHistory(){
+  bindModes();
+
+  $('#addDraw').onclick=()=>{
+    const c=cfg[state.mode],
+    no=Number($('#drawNo').value),
+    nums=$('#drawNums').value.split(/[ ,;]+/).map(Number).filter(Boolean),
+    date=$('#drawDate').value;
+
+    if(!no||nums.length!==c.pick||new Set(nums).size!==c.pick||nums.some(n=>n<1||n>c.max)){
+      alert(`Informe concurso e exatamente ${c.pick} dezenas únicas entre 1 e ${c.max}.`);
+      return;
+    }
+
+    if(state.draws.some(d=>d.mode===state.mode&&d.no===no)){
+      alert('Este concurso já está cadastrado.');
+      return;
+    }
+
+    state.draws.push({
+      id:crypto.randomUUID(),
+      mode:state.mode,
+      no,
+      date,
+      nums:nums.sort((a,b)=>a-b),
+      source:'Manual — não verificado'
+    });
+
+    save();
+    render();
+  };
+
+  $('#clearHistory').onclick=async()=>{
+    const drawsToDelete=state.draws.filter(d=>d.mode===state.mode);
+
+    if(!drawsToDelete.length){
+      alert('Não há concursos nesta modalidade.');
+      return;
+    }
+
+    if(!confirm('Excluir todos os concursos desta modalidade apenas da sua conta?')){
+      return;
+    }
+
+    try{
+      for(const d of drawsToDelete){
+        await window.deleteSyncedRecord('draw',d.id);
+      }
+
+      state.draws=state.draws.filter(d=>d.mode!==state.mode);
+
+      save();
+      render();
+
+      alert('Histórico excluído desta conta e sincronizado.');
+    }catch(err){
+      alert('Erro ao sincronizar exclusões: '+err.message);
+    }
+  };
+
+  $('#importCsv').onclick=async()=>{
+    const f=$('#csvFile').files[0];
+
+    if(!f){
+      alert('Escolha um CSV.');
+      return;
+    }
+
+    const lines=(await f.text()).split(/\r?\n/).filter(Boolean);
+    let count=0;
+
+    for(const line of lines){
+      const p=line.split(',');
+      if(p.length<4)continue;
+
+      const mode=p[0].trim().toLowerCase().includes('loto')?'loto':'mega';
+      const no=Number(p[1]),
+      date=p[2].trim(),
+      nums=p.slice(3).join(',').split(/[ ;|]+/).map(Number).filter(Boolean),
+      c=cfg[mode];
+
+      if(no&&nums.length===c.pick&&new Set(nums).size===c.pick&&nums.every(n=>n>=1&&n<=c.max)&&!state.draws.some(d=>d.mode===mode&&d.no===no)){
+        state.draws.push({
+          id:crypto.randomUUID(),
+          mode,
+          no,
+          date,
+          nums:nums.sort((a,b)=>a-b),
+          source:'CSV — não verificado'
+        });
+        count++;
+      }
+    }
+
+    save();
+    alert(`${count} concurso(s) importado(s).`);
+    render();
+  };
+}
 window.deleteDraw=id=>{state.draws=state.draws.filter(d=>d.id!==id);save();render()};
 function stats(){const c=cfg[state.mode],draws=state.draws.filter(d=>d.mode===state.mode),freq=Array(c.max).fill(0),last=Array(c.max).fill(null);draws.forEach((d,i)=>d.nums.forEach(n=>{freq[n-1]++;last[n-1]=Math.max(last[n-1]??0,d.no)}));const maxNo=Math.max(0,...draws.map(d=>d.no));return {draws,freq,last,delay:last.map(x=>x===null?null:maxNo-x)}}
 function pageAnalysis(){const s=stats(),c=cfg[state.mode],rank=Array.from({length:c.max},(_,i)=>({n:i+1,f:s.freq[i],d:s.delay[i]})).sort((a,b)=>b.f-a.f);return `${modeTabs()}<div class="notice">A frequência e o atraso descrevem somente o histórico cadastrado. Não alteram a probabilidade de uma dezena em um sorteio futuro.</div><div class="grid"><div class="card"><div class="metric-label">Concursos analisados</div><div class="metric">${s.draws.length}</div></div><div class="card"><div class="metric-label">Dezenas possíveis</div><div class="metric">${c.max}</div></div><div class="card"><div class="metric-label">Mais frequente</div><div class="metric">${rank[0].n.toString().padStart(2,'0')}</div><div class="small">${rank[0].f} aparições</div></div><div class="card"><div class="metric-label">Menos frequente</div><div class="metric">${rank.slice().sort((a,b)=>a.f-b.f)[0].n.toString().padStart(2,'0')}</div><div class="small">${rank.slice().sort((a,b)=>a.f-b.f)[0].f} aparições</div></div></div><div class="section-head"><h2>Frequência por dezena</h2></div><div class="card"><div class="table-wrap"><table><thead><tr><th>Dezena</th><th>Frequência</th><th>Atraso em concursos cadastrados</th></tr></thead><tbody>${rank.map(x=>`<tr><td>${String(x.n).padStart(2,'0')}</td><td>${x.f}</td><td>${x.d===null?'Sem dado':x.d}</td></tr>`).join('')}</tbody></table></div></div>`}
