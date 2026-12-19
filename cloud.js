@@ -70,7 +70,56 @@
     };
     return row.entry_type === 'prize' ? { ...item, kind: 'win' } : { ...item, kind: 'spend' };
   }
+  // Controle de registros excluídos
+  function getDeletedRecords() {
+    const uid = cloudState.user?.id || 'local';
+    return localLoad('li_deleted_records_' + uid, []);
+  }
 
+  function saveDeletedRecords(records) {
+    const uid = cloudState.user?.id || 'local';
+    localStorage.setItem('li_deleted_records_' + uid, JSON.stringify(records));
+  }
+
+  function isDeleted(type, id) {
+    return getDeletedRecords().some(
+      item => item.record_type === type && item.record_id === String(id)
+    );
+  }
+
+  window.deleteSyncedRecord = async function(type, id) {
+    if (!id) return;
+
+    const records = getDeletedRecords();
+    const exists = records.some(
+      item => item.record_type === type && item.record_id === String(id)
+    );
+
+    if (!exists) {
+      records.push({
+        record_type: type,
+        record_id: String(id)
+      });
+      saveDeletedRecords(records);
+    }
+
+    if (cloudState.client && cloudState.user) {
+      const { error } = await cloudState.client
+        .from('user_deleted_records')
+        .upsert({
+          user_id: cloudState.user.id,
+          record_type: type,
+          record_id: String(id)
+        }, {
+          onConflict: 'user_id,record_type,record_id'
+        });
+
+      if (error) {
+        console.error('Erro ao registrar exclusão:', error);
+        throw error;
+      }
+    }
+  };
  async function syncLocalToCloud() {
     if (!cloudState.client || !cloudState.user || cloudState.busy) return;
     cloudState.busy = true;
