@@ -209,35 +209,73 @@
       cloudState.busy = false;
     }
   }
-  async function loadCloudData() {
+    async function loadCloudData() {
     if (!cloudState.client || !cloudState.user) return;
 
     const uid = cloudState.user.id;
 
-    const [gamesRes, financeRes, drawsRes, poolsRes] = await Promise.all([
+    const [
+      gamesRes,
+      financeRes,
+      drawsRes,
+      poolsRes,
+      deletedRes
+    ] = await Promise.all([
       cloudState.client.from('user_games').select('*').eq('user_id', uid),
       cloudState.client.from('finance_entries').select('*').eq('user_id', uid),
       cloudState.client.from('lottery_draws').select('*'),
-      cloudState.client.from('pool_simulations').select('*').eq('user_id', uid)
+      cloudState.client.from('pool_simulations').select('*').eq('user_id', uid),
+      cloudState.client.from('user_deleted_records').select('*').eq('user_id', uid)
     ]);
 
     if (gamesRes.error) throw gamesRes.error;
     if (financeRes.error) throw financeRes.error;
     if (drawsRes.error) throw drawsRes.error;
     if (poolsRes.error) throw poolsRes.error;
+    if (deletedRes.error) throw deletedRes.error;
 
-    const remoteGames = (gamesRes.data || []).map(normalizeGame);
-    const remoteFinance = (financeRes.data || []).map(normalizeFinance);
-    const remoteDraws = (drawsRes.data || []).map(normalizeDraw);
+    const localDeleted = getDeletedRecords();
+    const remoteDeleted = deletedRes.data || [];
 
-    const remotePools = (poolsRes.data || []).map(p => ({
-      id: p.id,
-      total: Number(p.total_amount || 0),
-      shares: Number(p.share_count || 1),
-      prize: Number(p.hypothetical_prize || 0),
-      people: Number(p.people_count || 1),
-      created_at: p.created_at
-    }));
+    const deletedMap = new Map();
+
+    [...localDeleted, ...remoteDeleted].forEach(item => {
+      deletedMap.set(
+        item.record_type + ':' + item.record_id,
+        {
+          record_type: item.record_type,
+          record_id: String(item.record_id)
+        }
+      );
+    });
+
+    const deleted = [...deletedMap.values()];
+    saveDeletedRecords(deleted);
+
+    const wasDeleted = (type, id) => deletedMap.has(type + ':' + String(id));
+
+    const remoteGames = (gamesRes.data || [])
+      .map(normalizeGame)
+      .filter(x => !wasDeleted('game', x.id));
+
+    const remoteFinance = (financeRes.data || [])
+      .map(normalizeFinance)
+      .filter(x => !wasDeleted('finance', x.id));
+
+    const remoteDraws = (drawsRes.data || [])
+      .map(normalizeDraw)
+      .filter(x => !wasDeleted('draw', x.id));
+
+    const remotePools = (poolsRes.data || [])
+      .map(p => ({
+        id: p.id,
+        total: Number(p.total_amount || 0),
+        shares: Number(p.share_count || 1),
+        prize: Number(p.hypothetical_prize || 0),
+        people: Number(p.people_count || 1),
+        created_at: p.created_at
+      }))
+      .filter(x => !wasDeleted('pool', x.id));
 
     const mergeById = (local, remote) => {
       const map = new Map();
@@ -245,17 +283,35 @@
       return [...map.values()];
     };
 
-    state.games = mergeById(remoteGames, state.games);
-    state.spend = mergeById(remoteFinance.filter(x => x.kind === 'spend'), state.spend);
-    state.wins = mergeById(remoteFinance.filter(x => x.kind === 'win'), state.wins);
-    state.draws = mergeById(remoteDraws, state.draws);
-    state.pools = mergeById(remotePools, state.pools || []);
+    state.games = mergeById(
+      state.games.filter(x => !wasDeleted('game', x.id)),
+      remoteGames
+    );
+
+    state.spend = mergeById(
+      state.spend.filter(x => !wasDeleted('finance', x.id)),
+      remoteFinance.filter(x => x.kind === 'spend')
+    );
+
+    state.wins = mergeById(
+      state.wins.filter(x => !wasDeleted('finance', x.id)),
+      remoteFinance.filter(x => x.kind === 'win')
+    );
+
+    state.draws = mergeById(
+      state.draws.filter(x => !wasDeleted('draw', x.id)),
+      remoteDraws
+    );
+
+    state.pools = mergeById(
+      (state.pools || []).filter(x => !wasDeleted('pool', x.id)),
+      remotePools
+    );
 
     localSaveOriginal();
     await syncLocalToCloud();
     render();
-}
-
+  }
 // Intercepta os salvamentos existentes sem remover o armazenamento local.
 save = function () {
     localSaveOriginal();
