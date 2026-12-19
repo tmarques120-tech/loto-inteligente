@@ -12,49 +12,39 @@ export default async function handler(request) {
 
     if (!codigo) {
       return Response.json(
-        { erro: 'Modalidade não permitida.' },
+        { sucesso: false, erro: 'Modalidade inválida.' },
         { status: 400 }
       );
     }
 
-    const apiUrl =
-      `https://servicebus2.caixa.gov.br/portaldeloterias/api/${codigo}`;
+    const apiUrl = `https://lotoquant.com.br/v1/resultados/${codigo}`;
 
     const response = await fetch(apiUrl, {
-      headers: {
-        'Accept': 'application/json',
-        'User-Agent': 'Mozilla/5.0',
-        'Referer': 'https://loterias.caixa.gov.br/'
-      },
+      headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(15000)
     });
 
     if (!response.ok) {
-      throw new Error(`Caixa respondeu com erro ${response.status}`);
+      throw new Error(`Erro na fonte alternativa: ${response.status}`);
     }
 
-    const resultado = await response.json();
+    const dados = await response.json();
 
-    if (
-      !resultado.numero ||
-      !Array.isArray(resultado.listaDezenas)
-    ) {
-      throw new Error('Formato de resultado inesperado.');
+    if (!dados.dados || !dados.dados.dezenas || !dados.dados.concurso) {
+      throw new Error('Dados recebidos em formato inválido.');
     }
 
     return Response.json({
       sucesso: true,
       modalidade,
-      resultado
+      fonte: dados.fonte,
+      resultado: dados.dados
     });
 
   } catch (error) {
-    return Response.json(
-      {
-        sucesso: false,
-        erro: error.message || 'Falha ao consultar resultados.'
-      },
-      { status: 502 }
-    );
+    return Response.json({
+      sucesso: false,
+      erro: error.message
+    }, { status: 502 });
   }
 }
