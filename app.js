@@ -436,6 +436,81 @@ window.deleteFinance = async function(id) {
 };
 function bindFinance(){$('#addSpend').onclick=()=>{const amount=Number($('#spendAmount').value);if(!(amount>0)){alert('Informe um valor válido.');return}state.spend.push({id:crypto.randomUUID(),desc:$('#spendDesc').value||'Investimento',amount,date:new Date().toISOString().slice(0,10)});save();render()};$('#addWin').onclick=()=>{const amount=Number($('#winAmount').value);if(!(amount>0)){alert('Informe um valor válido.');return}state.wins.push({id:crypto.randomUUID(),desc:$('#winDesc').value||'Premiação registrada manualmente',amount,date:new Date().toISOString().slice(0,10)});save();render()}}
 function pageSettings(){return `<div class="card"><h3>Configurações e dados</h3><p class="muted">Esta primeira versão salva os dados neste navegador/aparelho. A sincronização em nuvem e o login serão adicionados após configurar o projeto Supabase.</p><div class="actions"><button class="secondary" id="exportData">Exportar backup JSON</button><label class="secondary" style="display:inline-flex;align-items:center;cursor:pointer">Restaurar backup <input id="restoreData" type="file" accept=".json" style="display:none"></label><button class="danger" id="wipeData">Apagar todos os dados locais</button></div><div class="notice">Integração automática com resultados oficiais, autenticação e sincronização em nuvem ainda não estão conectadas nesta versão.</div></div>`}
-function bindSettings(){$('#exportData').onclick=()=>{const blob=new Blob([JSON.stringify({draws:state.draws,games:state.games,spend:state.spend,wins:state.wins},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='loto-inteligente-backup.json';a.click();URL.revokeObjectURL(a.href)};$('#restoreData').onchange=async e=>{try{const x=JSON.parse(await e.target.files[0].text());state.draws=x.draws||[];state.games=x.games||[];state.spend=x.spend||[];state.wins=x.wins||[];save();render();alert('Backup restaurado.')}catch{alert('Arquivo de backup inválido.')}};$('#wipeData').onclick=()=>{if(confirm('Apagar permanentemente todos os dados locais deste navegador?')){state.draws=[];state.games=[];state.spend=[];state.wins=[];state.lastGenerated=[];save();render()}}}
+function bindSettings(){
+
+  $('#exportData').onclick=()=>{
+    const backup={
+      version: 2,
+      exportDate: new Date().toISOString(),
+      draws: state.draws,
+      games: state.games,
+      spend: state.spend,
+      wins: state.wins,
+      pools: state.pools || []
+    };
+
+    const blob=new Blob(
+      [JSON.stringify(backup,null,2)],
+      {type:'application/json'}
+    );
+
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);
+    a.download='loto-inteligente-backup.json';
+    a.click();
+
+    URL.revokeObjectURL(a.href);
+  };
+
+  $('#restoreData').onchange=async e=>{
+    try{
+      const file=e.target.files[0];
+      if(!file)return;
+
+      const x=JSON.parse(await file.text());
+
+      if(!x || typeof x!=='object' ||
+         !Array.isArray(x.draws) ||
+         !Array.isArray(x.games)){
+        throw new Error('Backup inválido');
+      }
+
+      if(!confirm('Deseja restaurar este backup? Os dados locais atuais serão substituídos.')){
+        e.target.value='';
+        return;
+      }
+
+      state.draws=x.draws||[];
+      state.games=x.games||[];
+      state.spend=x.spend||[];
+      state.wins=x.wins||[];
+      state.pools=x.pools||[];
+
+      save();
+      render();
+
+      alert('Backup restaurado com sucesso!');
+
+    }catch(err){
+      alert('Arquivo de backup inválido ou danificado.');
+    }
+
+    e.target.value='';
+  };
+
+  $('#wipeData').onclick=()=>{
+    if(confirm('Apagar permanentemente todos os dados locais deste navegador?')){
+      state.draws=[];
+      state.games=[];
+      state.spend=[];
+      state.wins=[];
+      state.pools=[];
+      state.lastGenerated=[];
+
+      save();
+      render();
+    }
+  };
+}
 function render(){const map={dashboard:pageDashboard,history:pageHistory,analysis:pageAnalysis,generator:pageGenerator,closures:pageClosures,backtest:pageBacktest,checker:pageChecker,bolao:pageBolao,finance:pageFinance,settings:pageSettings};$('#page').innerHTML=map[state.page]();({history:bindHistory,analysis:bindAnalysis,generator:bindGenerator,closures:bindClosures,backtest:bindBacktest,checker:bindChecker,bolao:bindBolao,finance:bindFinance,settings:bindSettings}[state.page]||(()=>{}))()}
 render();
